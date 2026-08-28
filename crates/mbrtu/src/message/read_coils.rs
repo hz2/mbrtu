@@ -101,6 +101,12 @@ impl ReadCoilsResponse {
     }
 
     pub(crate) fn encode(&self, buf: &mut [u8]) -> Result<usize, MessageError> {
+        if usize::from(self.byte_count) > MAX_COIL_BYTES {
+            return Err(MessageError::TooManyItems {
+                max: MAX_COIL_BYTES,
+                got: usize::from(self.byte_count),
+            });
+        }
         let total = 1 + usize::from(self.byte_count);
         let Some(dest) = buf.get_mut(..total) else {
             return Err(MessageError::BufferFull);
@@ -108,6 +114,25 @@ impl ReadCoilsResponse {
         dest[0] = self.byte_count;
         dest[1..].copy_from_slice(&self.bits[..usize::from(self.byte_count)]);
         Ok(total)
+    }
+}
+
+// `byte_count` is a public field, independent of `bits`' fixed size, so
+// encode's own bounds check (not just decode's) needs to hold for every
+// possible byte_count, not just the ones a real decode would ever
+// produce - this is exactly the bounds check whose absence used to panic
+// while slicing `bits` past its length.
+#[cfg(kani)]
+mod kani_proofs {
+    use super::{MAX_COIL_BYTES, ReadCoilsResponse};
+
+    #[kani::proof]
+    fn encode_never_panics() {
+        let byte_count: u8 = kani::any();
+        let bits = [0u8; MAX_COIL_BYTES];
+        let msg = ReadCoilsResponse { byte_count, bits };
+        let mut buf = [0u8; 1 + MAX_COIL_BYTES];
+        let _ = msg.encode(&mut buf);
     }
 }
 
@@ -181,5 +206,26 @@ mod tests {
         let n = original.encode(&mut buf).unwrap();
         let decoded = ReadCoilsResponse::decode(&buf[..n]).unwrap();
         assert_eq!(decoded, original);
+    }
+
+    // `byte_count` is a public field, so nothing stops a caller from
+    // constructing a `ReadCoilsResponse` whose declared byte_count exceeds
+    // what `bits` (a fixed-size array) can actually back - decode already
+    // rejects this on the way in, but encode used to trust byte_count
+    // unconditionally and panic while slicing `bits` past its length.
+    #[test]
+    fn encode_rejects_a_byte_count_wider_than_the_backing_array() {
+        let bad = ReadCoilsResponse {
+            byte_count: 255,
+            bits: [0u8; MAX_COIL_BYTES],
+        };
+        let mut buf = [0u8; 1000];
+        assert_eq!(
+            bad.encode(&mut buf),
+            Err(MessageError::TooManyItems {
+                max: MAX_COIL_BYTES,
+                got: 255
+            })
+        );
     }
 }

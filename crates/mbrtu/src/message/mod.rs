@@ -210,14 +210,21 @@ mod tests {
 }
 
 // Fuzzes decode over arbitrary function codes and data of varying length,
-// not just the hand-picked fixtures above.
+// and encode over arbitrary (including out-of-spec) struct field values -
+// not just the hand-picked fixtures above. The encode side matters
+// separately from decode: every struct here has public fields, so nothing
+// stops a caller from constructing one with a count/byte_count that
+// doesn't match its backing array's real size, which decode already
+// guards against on the way in but encode did not always guard against on
+// the way out (see read_holding_registers.rs's and read_coils.rs's
+// encode_rejects_a_*_wider_than_the_backing_array regression tests).
 #[cfg(test)]
 mod proptests {
     extern crate std;
 
     use proptest::prelude::*;
 
-    use super::{ModbusRequest, ModbusResponse};
+    use super::{ModbusRequest, ModbusResponse, ReadCoilsResponse, ReadHoldingRegistersResponse};
 
     proptest! {
         #[test]
@@ -244,6 +251,26 @@ mod proptests {
             data in prop::collection::vec(any::<u8>(), 0..260),
         ) {
             let _ = ModbusResponse::decode(function_code, &data);
+        }
+
+        #[test]
+        fn read_holding_registers_response_encode_never_panics(count: u8) {
+            let msg = ReadHoldingRegistersResponse {
+                count,
+                registers: [0u16; super::read_holding_registers::MAX_REGISTERS],
+            };
+            let mut buf = [0u8; 1024];
+            let _ = msg.encode(&mut buf);
+        }
+
+        #[test]
+        fn read_coils_response_encode_never_panics(byte_count: u8) {
+            let msg = ReadCoilsResponse {
+                byte_count,
+                bits: [0u8; super::read_coils::MAX_COIL_BYTES],
+            };
+            let mut buf = [0u8; 1024];
+            let _ = msg.encode(&mut buf);
         }
     }
 }

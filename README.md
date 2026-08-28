@@ -121,17 +121,30 @@ in `Cargo.toml`).
 
 ## Formal verification
 
-The CRC-16 checksum and frame layer (`src/crc.rs`, `src/frame.rs`) are
-proven, not just tested, using [Kani](https://github.com/model-checking/kani),
-a bounded model checker for Rust. Where the test suite samples inputs,
-these harnesses (gated behind `#[cfg(kani)]`, so they add nothing to
-normal builds) prove properties over *every* input in a bounded space:
+The CRC-16 checksum, frame layer, and the two response types whose wire
+encoding is driven by a public count/byte-count field
+(`src/crc.rs`, `src/frame.rs`, `src/message/read_holding_registers.rs`,
+`src/message/read_coils.rs`) are proven, not just tested, using
+[Kani](https://github.com/model-checking/kani), a bounded model checker
+for Rust. Where the test suite samples inputs, these harnesses (gated
+behind `#[cfg(kani)]`, so they add nothing to normal builds) prove
+properties over *every* input in a bounded space:
 
 - CRC-16 computation never panics, for any input.
 - Frame parsing never panics on arbitrary bytes, including malformed
   lengths and checksums.
 - Encoding a frame and parsing it back recovers the original address,
   function code, and data exactly.
+- Encoding a `ReadHoldingRegistersResponse`/`ReadCoilsResponse` never
+  panics for any `count`/`byte_count` value, including ones a real decode
+  would never produce - both fields are public, so a caller can construct
+  one directly with a value wider than the struct's fixed-size backing
+  array. This is exactly the class of bug that shipped in 0.1.0: encode
+  trusted the declared count/byte-count instead of validating it, which
+  either panicked (`ReadCoilsResponse`) or silently wrote a corrupted,
+  truncated byte count (`ReadHoldingRegistersResponse`). Fixed in 0.1.1
+  by giving encode the same bounds check decode already had, and proven
+  here so it can't regress.
 
 Kani requires its own toolchain download (a pinned nightly + CBMC), which
 needs network access and isn't run inside the hermetic Nix sandbox, so it's

@@ -80,6 +80,12 @@ impl ReadHoldingRegistersResponse {
     }
 
     pub(crate) fn encode(self, buf: &mut [u8]) -> Result<usize, MessageError> {
+        if usize::from(self.count) > MAX_REGISTERS {
+            return Err(MessageError::TooManyItems {
+                max: MAX_REGISTERS,
+                got: usize::from(self.count),
+            });
+        }
         let byte_count = usize::from(self.count) * 2;
         let total = 1 + byte_count;
         let Some(dest) = buf.get_mut(..total) else {
@@ -87,7 +93,7 @@ impl ReadHoldingRegistersResponse {
         };
         #[allow(
             clippy::cast_possible_truncation,
-            reason = "count <= MAX_REGISTERS (125), so count * 2 <= 250, always fits in u8"
+            reason = "checked above: count <= MAX_REGISTERS (125), so count * 2 <= 250, always fits in u8"
         )]
         {
             dest[0] = byte_count as u8;
@@ -101,6 +107,27 @@ impl ReadHoldingRegistersResponse {
             dest[1 + 2 * i..3 + 2 * i].copy_from_slice(&reg.to_be_bytes());
         }
         Ok(total)
+    }
+}
+
+// `count` is a public field, independent of `registers`' fixed size, so
+// encode's own bounds check (not just decode's) needs to hold for every
+// possible count, not just the ones a real decode would ever produce.
+// The loop over `.take(usize::from(self.count))` needs an explicit
+// #[kani::unwind] bound the same way crc.rs's loop does - CBMC does not
+// infer one on its own for a loop whose bound comes from a runtime value.
+#[cfg(kani)]
+mod kani_proofs {
+    use super::{MAX_REGISTERS, ReadHoldingRegistersResponse};
+
+    #[kani::proof]
+    #[kani::unwind(126)]
+    fn encode_never_panics() {
+        let count: u8 = kani::any();
+        let registers = [0u16; MAX_REGISTERS];
+        let msg = ReadHoldingRegistersResponse { count, registers };
+        let mut buf = [0u8; 1 + MAX_REGISTERS * 2];
+        let _ = msg.encode(&mut buf);
     }
 }
 
@@ -166,5 +193,27 @@ mod tests {
         let decoded = ReadHoldingRegistersResponse::decode(&buf[..n]).unwrap();
         assert_eq!(decoded.count, 2);
         assert_eq!(&decoded.registers[..2], &registers[..2]);
+    }
+
+    // `count` is a public field, so nothing stops a caller from
+    // constructing a response whose declared count exceeds MAX_REGISTERS
+    // even though `registers` only ever backs that many entries - decode
+    // already rejects this on the way in, but encode used to trust count
+    // unconditionally, silently truncating `count * 2` as it cast to u8
+    // and writing a byte_count that didn't match the frame's real length.
+    #[test]
+    fn encode_rejects_a_count_wider_than_the_backing_array() {
+        let bad = ReadHoldingRegistersResponse {
+            count: 200,
+            registers: [0xAAAAu16; MAX_REGISTERS],
+        };
+        let mut buf = [0u8; 1000];
+        assert_eq!(
+            bad.encode(&mut buf),
+            Err(MessageError::TooManyItems {
+                max: MAX_REGISTERS,
+                got: 200
+            })
+        );
     }
 }
