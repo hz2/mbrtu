@@ -1,0 +1,20 @@
+[package]
+name = "mbrtu"
+description = "no_std, no_alloc parser and encoder for Modbus RTU PDUs"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/mbrtu"
+readme = "../../README.md"
+keywords = ["modbus", "rtu", "plc", "no-std", "scada"]
+categories = ["parser-implementations", "no-std", "embedded", "encoding"]
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+proptest = "1"
