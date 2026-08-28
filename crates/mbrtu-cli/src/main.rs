@@ -105,7 +105,7 @@ fn run_responses(lines: impl Iterator<Item = io::Result<String>>, stats: bool) -
         }
 
         let result = hex_decode(&line).and_then(|bytes| {
-            let frame = Frame::parse(&bytes).map_err(anyhow::Error::from)?;
+            let frame = Frame::parse_response(&bytes).map_err(anyhow::Error::from)?;
             let response = ModbusResponse::decode(frame.function_code(), frame.data())
                 .map_err(anyhow::Error::from)?;
             Ok((frame.address(), response))

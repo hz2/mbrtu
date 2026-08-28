@@ -36,9 +36,16 @@ impl ReadCoilsRequest {
         let [a1, a0, q1, q0, ..] = data else {
             return Err(MessageError::UnexpectedEof);
         };
+        let quantity = u16::from_be_bytes([*q1, *q0]);
+        if usize::from(quantity) > MAX_COILS {
+            return Err(MessageError::TooManyItems {
+                max: MAX_COILS,
+                got: usize::from(quantity),
+            });
+        }
         Ok(Self {
             starting_address: u16::from_be_bytes([*a1, *a0]),
-            quantity: u16::from_be_bytes([*q1, *q0]),
+            quantity,
         })
     }
 
@@ -148,6 +155,20 @@ mod tests {
         let req = ReadCoilsRequest::decode(&data).unwrap();
         assert_eq!(req.starting_address, 0x0013);
         assert_eq!(req.quantity, 0x0025);
+    }
+
+    #[test]
+    fn rejects_a_request_quantity_over_the_spec_maximum() {
+        // 2001 coils: one past MAX_COILS (2000), the limit the Modbus
+        // spec itself states for this function code.
+        let data = [0x00, 0x00, 0x07, 0xD1];
+        assert_eq!(
+            ReadCoilsRequest::decode(&data),
+            Err(MessageError::TooManyItems {
+                max: MAX_COILS,
+                got: 2001
+            })
+        );
     }
 
     #[test]

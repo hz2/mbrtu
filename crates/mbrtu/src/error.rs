@@ -26,6 +26,11 @@ pub enum FrameError {
     /// The trailing 16-bit CRC did not match the one computed over the
     /// rest of the frame.
     ChecksumMismatch,
+    /// A frame parsed with [`crate::frame::Frame::parse_response`] had the
+    /// broadcast address (`0`). Modbus RTU never sends a response to a
+    /// broadcast request, so this indicates a transport bug, not a
+    /// scenario a compliant device produces.
+    BroadcastResponse,
 }
 
 impl fmt::Display for FrameError {
@@ -35,6 +40,7 @@ impl fmt::Display for FrameError {
                 write!(f, "frame needs at least {needed} bytes, buffer has {got}")
             }
             Self::ChecksumMismatch => write!(f, "CRC-16 checksum mismatch"),
+            Self::BroadcastResponse => write!(f, "response frame had the broadcast address (0)"),
         }
     }
 }

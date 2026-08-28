@@ -63,6 +63,23 @@ impl<'a> Frame<'a> {
         })
     }
 
+    /// Parses and CRC-validates a single frame exactly like [`Frame::parse`],
+    /// additionally rejecting the broadcast address (`0`): Modbus RTU
+    /// never sends a response to a broadcast request, so a frame with
+    /// address `0` in the response direction indicates a transport bug,
+    /// not something a compliant device produces.
+    ///
+    /// # Errors
+    /// Returns everything [`Frame::parse`] does, plus
+    /// [`FrameError::BroadcastResponse`] if the frame's address is `0`.
+    pub fn parse_response(buf: &'a [u8]) -> Result<Self, FrameError> {
+        let frame = Self::parse(buf)?;
+        if frame.address == 0 {
+            return Err(FrameError::BroadcastResponse);
+        }
+        Ok(frame)
+    }
+
     /// The unit/slave address (`0` is the broadcast address, valid only
     /// on requests; `1..=247` addresses an individual device).
     #[must_use]
@@ -156,6 +173,13 @@ mod kani_proofs {
         assert_eq!(frame.function_code(), function_code);
         assert_eq!(frame.data(), &data);
     }
+
+    #[kani::proof]
+    #[kani::unwind(17)]
+    fn parse_response_never_panics() {
+        let buf: [u8; 16] = kani::any();
+        let _ = Frame::parse_response(&buf);
+    }
 }
 
 #[cfg(test)]
@@ -206,5 +230,28 @@ mod tests {
         assert_eq!(frame.address(), 0x01);
         assert_eq!(frame.function_code(), 0x03);
         assert_eq!(frame.data(), &data);
+    }
+
+    #[test]
+    fn parse_response_rejects_the_broadcast_address() {
+        let data = [1u8, 2, 3, 4, 5];
+        let mut buf = [0u8; MAX_FRAME_LEN];
+        let n = encode(&mut buf, 0x00, 0x03, &data).unwrap();
+
+        // A broadcast-address frame is still a perfectly valid frame in
+        // the request direction...
+        assert!(Frame::parse(&buf[..n]).is_ok());
+        // ...but never a valid one in the response direction.
+        assert_eq!(
+            Frame::parse_response(&buf[..n]),
+            Err(FrameError::BroadcastResponse)
+        );
+    }
+
+    #[test]
+    fn parse_response_accepts_a_non_broadcast_address() {
+        let buf = [0x11, 0x03, 0x00, 0x6B, 0x00, 0x03, 0x76, 0x87];
+        let frame = Frame::parse_response(&buf).unwrap();
+        assert_eq!(frame.address(), 0x11);
     }
 }

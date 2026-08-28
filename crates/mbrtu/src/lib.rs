@@ -42,10 +42,12 @@ pub fn decode_request(buf: &[u8]) -> Result<ModbusRequest, MbrtuError> {
 /// Parses a single frame from `buf` and decodes it as a response PDU.
 ///
 /// # Errors
-/// Returns an [`MbrtuError`] if the frame fails to parse/CRC-validate, or
-/// its function code isn't one this crate decodes as a response.
+/// Returns an [`MbrtuError`] if the frame fails to parse/CRC-validate (see
+/// [`Frame::parse_response`] for why a broadcast-address frame is one
+/// such failure), or its function code isn't one this crate decodes as a
+/// response.
 pub fn decode_response(buf: &[u8]) -> Result<ModbusResponse, MbrtuError> {
-    let frame = Frame::parse(buf)?;
+    let frame = Frame::parse_response(buf)?;
     Ok(ModbusResponse::decode(frame.function_code(), frame.data())?)
 }
 

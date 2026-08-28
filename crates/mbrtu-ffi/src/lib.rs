@@ -128,7 +128,9 @@ pub unsafe extern "C" fn mbrtu_decode_request(
 
 /// Decodes a single Modbus RTU frame from `buf` (`len` bytes long) as a
 /// response. See [`mbrtu_decode_request`] for the framing/error contract,
-/// which is identical.
+/// which is otherwise identical - except that a frame with the broadcast
+/// address (`0`) is rejected with [`MbrtuFfiError::Frame`], since Modbus
+/// RTU never sends a response to a broadcast request.
 ///
 /// # Safety
 /// `buf` must be NULL or valid for reads of `len` bytes. `out_error` must
@@ -146,7 +148,7 @@ pub unsafe extern "C" fn mbrtu_decode_response(
     // SAFETY: caller guarantees `buf` is valid for reads of `len` bytes.
     let bytes = unsafe { core::slice::from_raw_parts(buf, len) };
 
-    let frame = match mbrtu::Frame::parse(bytes) {
+    let frame = match mbrtu::Frame::parse_response(bytes) {
         Ok(frame) => frame,
         Err(e) => {
             set_error(out_error, MbrtuFfiError::from(mbrtu::MbrtuError::from(e)));

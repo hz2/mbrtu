@@ -102,6 +102,21 @@ int main(void) {
   CHECK(!mbrtu_response_as_read_holding_registers(exc_resp, &wrong_resp));
   mbrtu_response_free(exc_resp);
 
+  /* a frame with the broadcast address (0) is valid as a request but
+   * must be rejected as a response - Modbus RTU never sends a response
+   * to a broadcast request. */
+  uint8_t broadcast_frame[] = {0x00, 0x06, 0x00, 0x01, 0x00, 0x03, 0x99, 0xda};
+  MbrtuFfiRequest *broadcast_req =
+      mbrtu_decode_request(broadcast_frame, sizeof(broadcast_frame), &err);
+  CHECK(broadcast_req != NULL);
+  CHECK(mbrtu_request_address(broadcast_req) == 0);
+  mbrtu_request_free(broadcast_req);
+
+  MbrtuFfiError broadcast_err = MBRTU_FFI_ERROR_OK;
+  CHECK(mbrtu_decode_response(broadcast_frame, sizeof(broadcast_frame),
+                               &broadcast_err) == NULL);
+  CHECK(broadcast_err == MBRTU_FFI_ERROR_FRAME);
+
   /* NULL handling: decode errors must not crash, and accessors on NULL
    * must return their documented defaults rather than dereferencing
    * anything. */

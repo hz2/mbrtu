@@ -24,15 +24,24 @@ devices.
   this itself. `ModbusRequest` and `ModbusResponse` make that distinction
   part of the type, rather than guessing.
 - **Fuzz-tested with [proptest](https://docs.rs/proptest)**: PDU decode
-  never panics on arbitrary function codes and data, for both directions.
+  never panics on arbitrary function codes and data, for both directions,
+  and response encode never panics for any count/byte-count value either
+  (see [Formal verification](#formal-verification) for why that side
+  needed checking too).
+- **Spec limits enforced on the way in, not just the way out**: a request
+  or response quantity/byte-count over the Modbus spec's own maximum
+  (125 registers, 2000 coils) is rejected at decode time, and a response
+  frame carrying the broadcast address (`0`) - never a real scenario,
+  since Modbus RTU never replies to a broadcast request - is rejected too.
 - **`no_std`, no `alloc`**: works on bare-metal targets with no allocator.
   Fixed-size arrays (sized to the Modbus spec's own limits: 125 registers,
   2000 coils) hold variable-length response data.
 - **Zero mandatory dependencies.** The CRC-16 and frame codec are
   hand-rolled.
 - **`#![forbid(unsafe_code)]`.**
-- **Formal verification** of the CRC-16 and frame layer with
-  [Kani](#formal-verification), not just tests.
+- **Formal verification** of the CRC-16, frame layer, and the two
+  count-driven response encoders with [Kani](#formal-verification), not
+  just tests.
 
 ## Crates
 
@@ -87,6 +96,14 @@ therefore treats its whole input slice as exactly one frame, and
 `mbrtu-cli` reads one hex-encoded frame per line rather than resyncing
 through a continuous byte stream.
 
+`Frame::parse_response` (used by `decode_response`, `mbrtu-cli`'s
+response mode, and `mbrtu-ffi`'s `mbrtu_decode_response`) additionally
+rejects the broadcast address (`0`): Modbus RTU never sends a response
+to a broadcast request, so a response frame from address `0` means
+something is wrong upstream, not a case a compliant device produces.
+`Frame::parse` itself stays permissive, since address `0` is a normal,
+valid address for a request.
+
 See [`crates/mbrtu/src/lib.rs`](crates/mbrtu/src/lib.rs) for the crate's
 module layout and [`crates/mbrtu/src/message`](crates/mbrtu/src/message)
 for each function code, each with its own reference-verified tests.
@@ -132,7 +149,8 @@ properties over *every* input in a bounded space:
 
 - CRC-16 computation never panics, for any input.
 - Frame parsing never panics on arbitrary bytes, including malformed
-  lengths and checksums.
+  lengths and checksums, for both `Frame::parse` and the
+  broadcast-rejecting `Frame::parse_response`.
 - Encoding a frame and parsing it back recovers the original address,
   function code, and data exactly.
 - Encoding a `ReadHoldingRegistersResponse`/`ReadCoilsResponse` never

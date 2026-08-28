@@ -27,9 +27,16 @@ impl ReadHoldingRegistersRequest {
         let [a1, a0, q1, q0, ..] = data else {
             return Err(MessageError::UnexpectedEof);
         };
+        let quantity = u16::from_be_bytes([*q1, *q0]);
+        if usize::from(quantity) > MAX_REGISTERS {
+            return Err(MessageError::TooManyItems {
+                max: MAX_REGISTERS,
+                got: usize::from(quantity),
+            });
+        }
         Ok(Self {
             starting_address: u16::from_be_bytes([*a1, *a0]),
-            quantity: u16::from_be_bytes([*q1, *q0]),
+            quantity,
         })
     }
 
@@ -143,6 +150,20 @@ mod tests {
         let req = ReadHoldingRegistersRequest::decode(&data).unwrap();
         assert_eq!(req.starting_address, 0x006B);
         assert_eq!(req.quantity, 3);
+    }
+
+    #[test]
+    fn rejects_a_request_quantity_over_the_spec_maximum() {
+        // 126 registers: one past MAX_REGISTERS (125), the limit the
+        // Modbus spec itself states for this function code.
+        let data = [0x00, 0x00, 0x00, 0x7E];
+        assert_eq!(
+            ReadHoldingRegistersRequest::decode(&data),
+            Err(MessageError::TooManyItems {
+                max: MAX_REGISTERS,
+                got: 126
+            })
+        );
     }
 
     #[test]
