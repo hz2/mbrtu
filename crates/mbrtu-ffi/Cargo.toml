@@ -21,7 +21,7 @@ name = "mbrtu_ffi"
 crate-type = ["lib", "staticlib", "cdylib"]
 
 [dependencies]
-mbrtu = { path = "../mbrtu", version = "0.1.0" }
+mbrtu = { path = "../mbrtu", version = "0.1.1" }
 
 # Metadata consumed by `cargo capi` (https://github.com/lu-zero/cargo-c) for
 # consumers who want a polished, pkg-config-discoverable C library (headers
