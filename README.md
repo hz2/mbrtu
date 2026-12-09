@@ -42,6 +42,10 @@ devices.
   count-driven response encoders with [Kani](#formal-verification), not
   just tests.
 
+**Try it in your browser:** [hz2.github.io/mbrtu](https://hz2.github.io/mbrtu/):
+paste a Modbus RTU frame and it is decoded locally by this crate compiled to
+WebAssembly. The page source and build script are in [`demo/`](demo).
+
 ## Crates
 
 | Crate | Description |

@@ -199,6 +199,13 @@
           ];
         };
 
+        # builds the browser demo (demo/build.sh)
+        devShells.demo = pkgs.mkShell {
+          packages = [
+            (pkgs.rust-bin.stable."1.98.0".default.override { targets = [ "wasm32-unknown-unknown" ]; })
+          ];
+        };
+
         # cargo fuzz needs nightly for sanitizer flags
         devShells.fuzz = pkgs.mkShell {
           packages = [
