@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mbrtu: decode Modbus RTU in your browser</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 52rem; margin: 2rem auto; padding: 0 1rem; color: #1b1f24; }
+  input { width: 100%; font: 15px ui-monospace, monospace; padding: .5rem; box-sizing: border-box; }
+  pre { background: #f3f4f6; padding: 1rem; overflow-x: auto; min-height: 6rem; }
+  .samples button { font: 13px ui-monospace, monospace; margin: .2rem .3rem .2rem 0; cursor: pointer; }
+  footer { color: #57606a; font-size: 14px; }
+</style>
+</head>
+<body>
+<h1>mbrtu</h1>
+<p>Paste one Modbus RTU frame as hex, address through CRC (spaces are ignored). A request and a response can look alike, so both readings are shown.
+It is decoded locally by the <a href="https://crates.io/crates/mbrtu">mbrtu</a> Rust crate compiled to WebAssembly.
+Nothing is sent anywhere.</p>
+<input id="line" spellcheck="false" autocomplete="off" value="6b030534000a8dc5">
+<p class="samples">Try:
+  <button data-l="6b030534000a8dc5">read registers request</button>
+  <button data-l="8203164bd9695327da6143aee1a4e20c0aeaecadd50dc1d4b9c644">read registers response</button>
+  <button data-l="cd01056d7f05645c13b2">read coils response</button>
+</p>
+<pre id="out">loading...</pre>
+<footer>
+  Decoding is <a href="https://github.com/hz2/mbrtu#formal-verification">proved with Kani</a> never to panic on any frame up to 12 bytes, and fuzzed beyond that.
+  Source: <a href="https://github.com/hz2/mbrtu">github.com/hz2/mbrtu</a>.
+</footer>
+<script type="module">
+  const { instance } = await WebAssembly.instantiateStreaming(fetch("mbrtu_demo.wasm"));
+  const w = instance.exports, enc = new TextEncoder(), dec = new TextDecoder();
+  const input = document.getElementById("line"), out = document.getElementById("out");
+  function run() {
+    const bytes = enc.encode(input.value).slice(0, 4096);
+    const inPtr = w.input_ptr(); // may grow memory, so read the buffer after
+    new Uint8Array(w.memory.buffer, inPtr, bytes.length).set(bytes);
+    const n = w.decode(bytes.length);
+    const outPtr = w.output_ptr();
+    out.textContent = dec.decode(new Uint8Array(w.memory.buffer, outPtr, n));
+  }
+  input.addEventListener("input", run);
+  for (const b of document.querySelectorAll("[data-l]")) b.onclick = () => { input.value = b.dataset.l; run(); };
+  run();
+</script>
+</body>
+</html>
