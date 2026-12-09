@@ -54,13 +54,90 @@ fn render(input: &str) -> String {
         Ok(b) => b,
         Err(e) => return format!("input error: {e}"),
     };
+    let slave = bytes
+        .first()
+        .map_or(String::new(), |a| format!("device {a}: "));
     let request = match mbrtu::decode_request(&bytes) {
-        Ok(m) => format!("{m:#?}"),
+        Ok(m) => format!(
+            "{slave}{}\n--- decoded fields ---\n{m:#?}",
+            request_summary(&m)
+        ),
         Err(e) => format!("error: {e}"),
     };
     let response = match mbrtu::decode_response(&bytes) {
-        Ok(m) => format!("{m:#?}"),
+        Ok(m) => format!(
+            "{slave}{}\n--- decoded fields ---\n{}",
+            response_summary(&m),
+            response_fields(&m)
+        ),
         Err(e) => format!("error: {e}"),
     };
     format!("as a request:\n{request}\n\nas a response:\n{response}")
+}
+
+// one plain-language line per message
+fn request_summary(m: &mbrtu::ModbusRequest) -> String {
+    use mbrtu::ModbusRequest as R;
+    match m {
+        R::ReadHoldingRegisters(r) => format!(
+            "read {} holding registers starting at {}",
+            r.quantity, r.starting_address
+        ),
+        R::ReadCoils(r) => format!(
+            "read {} coils starting at {}",
+            r.quantity, r.starting_address
+        ),
+        R::WriteSingleRegister(w) => format!("write {} to register {}", w.value, w.address),
+        other => format!(
+            "{}",
+            format!("{other:?}").split('(').next().unwrap_or_default()
+        ),
+    }
+}
+
+fn response_summary(m: &mbrtu::ModbusResponse) -> String {
+    use mbrtu::ModbusResponse as R;
+    match m {
+        R::ReadHoldingRegisters(r) => {
+            let regs = &r.registers[..usize::from(r.count).min(r.registers.len())];
+            format!("{} register values: {regs:?}", regs.len())
+        }
+        R::ReadCoils(r) => {
+            let bytes = &r.bits[..usize::from(r.byte_count).min(r.bits.len())];
+            let bits: String = bytes
+                .iter()
+                .flat_map(|b| (0..8).map(move |i| if b >> i & 1 == 1 { '1' } else { '0' }))
+                .collect();
+            format!("{} coil bytes, coil 0 first: {bits}", bytes.len())
+        }
+        R::WriteSingleRegister(w) => {
+            format!("confirmed write of {} to register {}", w.value, w.address)
+        }
+        R::Exception(e) => format!(
+            "exception for function {}: {:?}",
+            e.function_code, e.exception_code
+        ),
+        other => format!(
+            "{}",
+            format!("{other:?}").split('(').next().unwrap_or_default()
+        ),
+    }
+}
+
+// the fixed-size backing arrays are trimmed to the declared length
+fn response_fields(m: &mbrtu::ModbusResponse) -> String {
+    use mbrtu::ModbusResponse as R;
+    match m {
+        R::ReadHoldingRegisters(r) => format!(
+            "count: {}\nregisters: {:?}",
+            r.count,
+            &r.registers[..usize::from(r.count).min(r.registers.len())]
+        ),
+        R::ReadCoils(r) => format!(
+            "byte_count: {}\nbits: {:?}",
+            r.byte_count,
+            &r.bits[..usize::from(r.byte_count).min(r.bits.len())]
+        ),
+        other => format!("{other:#?}"),
+    }
 }
