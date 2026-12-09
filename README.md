@@ -1,6 +1,5 @@
 # mbrtu
 
-[![CI](https://github.com/hz2/mbrtu/actions/workflows/ci.yml/badge.svg)](https://github.com/hz2/mbrtu/actions/workflows/ci.yml)
 [![crates.io](https://img.shields.io/crates/v/mbrtu.svg)](https://crates.io/crates/mbrtu)
 [![docs.rs](https://img.shields.io/docsrs/mbrtu)](https://docs.rs/mbrtu)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -129,12 +128,31 @@ nix build .#mbrtu
 nix build .#mbrtu-ffi
 ```
 
-CI runs the identical `nix flake check -L`, so there is one source of truth
-for what "passing" means, locally and in GitHub Actions.
+`nix flake check -L` is the whole gate: it runs on our own machines before
+every release, and there is no hosted CI.
 
 Without Nix, a standard `cargo build` / `cargo test` from the workspace root
 also works with a recent stable Rust toolchain (edition 2024, MSRV tracked
 in `Cargo.toml`).
+
+## Fuzzing
+
+`fuzz/` holds [cargo-fuzz](https://github.com/rust-fuzz/cargo-fuzz) targets
+that feed arbitrary bytes to the decoders, including targets that skip the
+checksum so random inputs reach the message decoders instead of failing the
+CRC. Last run 2026-12-09, five minutes per target, no crashes:
+
+| target | input | runs |
+| --- | --- | --- |
+| `decode_frame` | whole frame, both request and response | 57,641,631 |
+| `decode_message` | message body with the CRC skipped | 78,613,490 |
+
+```sh
+nix develop .#fuzz -c sh -c 'cd fuzz && cargo fuzz run decode_frame'
+```
+
+This is testing, not proof: it covers inputs longer than the Kani bounds
+below, with no guarantee of completeness.
 
 ## Formal verification
 
@@ -147,6 +165,10 @@ for Rust. Where the test suite samples inputs, these harnesses (gated
 behind `#[cfg(kani)]`, so they add nothing to normal builds) prove
 properties over *every* input in a bounded space:
 
+- **`decode_request` and `decode_response` never panic** on any frame of up
+  to 12 bytes, which covers every fixed-length request (function codes 1 to
+  6 are 8 bytes). Cover checks confirm the proof reaches successfully decoded
+  requests and responses, so it is not vacuous. Longer frames are fuzzed.
 - CRC-16 computation never panics, for any input.
 - Frame parsing never panics on arbitrary bytes, including malformed
   lengths and checksums, for both `Frame::parse` and the

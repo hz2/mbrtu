@@ -121,3 +121,32 @@ mod tests {
         assert_eq!(decode_request(&buf[..n]).unwrap(), original);
     }
 }
+
+#[cfg(kani)]
+mod verification {
+    use super::*;
+
+    /// Longest frame covered by the proof. Every fixed-length request
+    /// (function codes 1 to 6) is 8 bytes; longer frames are fuzzed.
+    const MAX_FRAME: usize = 12;
+
+    #[kani::proof]
+    #[kani::unwind(14)]
+    fn decode_request_never_panics() {
+        let buf: [u8; MAX_FRAME] = kani::any();
+        let len: usize = kani::any();
+        kani::assume(len <= MAX_FRAME);
+        let r = decode_request(&buf[..len]);
+        kani::cover!(r.is_ok(), "some request decodes");
+    }
+
+    #[kani::proof]
+    #[kani::unwind(14)]
+    fn decode_response_never_panics() {
+        let buf: [u8; MAX_FRAME] = kani::any();
+        let len: usize = kani::any();
+        kani::assume(len <= MAX_FRAME);
+        let r = decode_response(&buf[..len]);
+        kani::cover!(r.is_ok(), "some response decodes");
+    }
+}

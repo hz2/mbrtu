@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
 members = ["crates/mbrtu", "crates/mbrtu-cli", "crates/mbrtu-ffi"]
+exclude = ["fuzz"]
 
 [workspace.package]
 version = "0.1.2"

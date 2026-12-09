@@ -198,6 +198,14 @@
             pkgs.cargo-machete
           ];
         };
+
+        # cargo fuzz needs nightly for sanitizer flags
+        devShells.fuzz = pkgs.mkShell {
+          packages = [
+            (pkgs.rust-bin.nightly.latest.default.override { extensions = [ "rust-src" ]; })
+            pkgs.cargo-fuzz
+          ];
+        };
       }
     );
 }
